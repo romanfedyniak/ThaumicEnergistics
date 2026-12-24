@@ -140,7 +140,7 @@ public final class ArcanePatternDetails implements ICraftingPatternDetails {
         this.canSubstituteFluids = anyFabricated;
         this.patternInputs = this.ingredients == null && !anyFabricated
                 ? IPatternInputs.of(this.inputs)
-                : substitutesOf(this.inputs, this.ingredients, fabricated);
+                : this.substitutesOf(fabricated, world);
     }
 
     /** Where square {@code square} of the recipe's three-by-three sits on the five-across table. */
@@ -224,10 +224,25 @@ public final class ArcanePatternDetails implements ICraftingPatternDetails {
             return false;
         }
         if (this.ingredients != null && this.ingredients[slotIndex] != null) {
-            return this.ingredients[slotIndex].apply(itemStack);
+            return this.ingredients[slotIndex].apply(itemStack) && this.makesTheSame(slotIndex, itemStack, world);
         }
         final GenericStack wanted = this.inputs[slotIndex];
         return wanted == null ? itemStack.isEmpty() : AEItemKey.matches(wanted.what(), itemStack);
+    }
+
+    /**
+     * Whether the craft still makes what the pattern promises with {@code stack} in that slot. A recipe may write an
+     * ingredient into its result, and a craft of anything else leaves the network waiting for what never comes.
+     */
+    private boolean makesTheSame(final int slotIndex, final ItemStack stack, final World world) {
+        if (AEItemKey.matches(this.inputs[slotIndex].what(), stack)) {
+            return true;
+        }
+        final InventoryCrafting squares = this.squares();
+        final ItemStack one = stack.copy();
+        one.setCount(1);
+        squares.setInventorySlotContents(slotIndex / WIDTH * 3 + slotIndex % WIDTH - 1, one);
+        return !this.outputOf(squares, world).isEmpty();
     }
 
     @Override
@@ -263,11 +278,14 @@ public final class ArcanePatternDetails implements ICraftingPatternDetails {
     /** What the table in front of the machine makes, which has to be what the pattern promised. */
     @Override
     public ItemStack getOutput(final InventoryCrafting craftingInv, final World world) {
+        return this.outputOf(squaresOf(craftingInv), world);
+    }
+
+    private ItemStack outputOf(final InventoryCrafting squares, final World world) {
         final IArcaneRecipe made = this.recipe(world);
         if (made == null) {
             return ItemStack.EMPTY;
         }
-        final InventoryCrafting squares = squaresOf(craftingInv);
         if (!made.matches(ArcaneGrid.of(squares), world)) {
             return ItemStack.EMPTY;
         }
@@ -368,45 +386,64 @@ public final class ArcanePatternDetails implements ICraftingPatternDetails {
      * The inputs of a substituting pattern: each square, and everything else its ingredient takes - or, for a
      * square the network fills itself, what it puts there. The crystals are always exactly what the recipe asks.
      */
-    private static IPatternInputs substitutesOf(final GenericStack[] inputs, @Nullable final Ingredient[] ingredients,
-            final GenericStack[] fabricated) {
-        final IPatternInput[] slots = new IPatternInput[inputs.length];
+    private IPatternInputs substitutesOf(final GenericStack[] fabricated, final World world) {
+        final IPatternInput[] slots = new IPatternInput[this.inputs.length];
         final Map<AEKey, GenericStack> totals = new LinkedHashMap<>();
-        for (int slot = 0; slot < inputs.length; slot++) {
-            final GenericStack input = inputs[slot];
+        for (int slot = 0; slot < this.inputs.length; slot++) {
+            final GenericStack input = this.inputs[slot];
             if (input == null) {
                 slots[slot] = IPatternInput.NOTHING;
                 continue;
             }
-            slots[slot] = fabricated[slot] != null
-                    ? new Filled(fabricated[slot])
-                    : new Substitutes(input, ingredients == null ? null : ingredients[slot]);
+            slots[slot] = fabricated[slot] != null ? new Filled(fabricated[slot]) : new Substitutes(slot, world);
             totals.merge(input.what(), input, GenericStack::sum);
         }
         return new IPatternInputs.Fixed(slots, totals.values().toArray(new GenericStack[0]));
     }
 
-    /** One square of a substituting pattern: what was encoded there, and then what else would do. */
-    private static final class Substitutes implements IPatternInput {
+    /**
+     * One square of a substituting pattern: what was encoded there, and then what else would do. Worked out when it
+     * is first asked for, as each candidate takes a trial craft and patterns are read far more often than planned.
+     */
+    private final class Substitutes implements IPatternInput {
 
-        private final List<GenericStack> options;
+        private final int slot;
+        private final World world;
+        /** Calculator threads and the server thread ask at once; each would work out the same. */
+        @Nullable
+        private volatile List<GenericStack> options;
 
-        Substitutes(final GenericStack encoded, @Nullable final Ingredient ingredient) {
-            final ItemStack[] accepted = ingredient == null ? new ItemStack[0] : ingredient.getMatchingStacks();
-            this.options = new ArrayList<>(accepted.length + 1);
-            // The encoded item first, so that what the player chose is what the network reaches for.
-            this.options.add(new GenericStack(encoded.what(), 1));
-            for (final ItemStack stack : accepted) {
-                final AEItemKey key = AEItemKey.of(stack);
-                if (key != null && !key.equals(encoded.what())) {
-                    this.options.add(new GenericStack(key, 1));
-                }
-            }
+        Substitutes(final int slot, final World world) {
+            this.slot = slot;
+            this.world = world;
         }
 
         @Override
         public List<GenericStack> getOptions() {
-            return this.options;
+            List<GenericStack> known = this.options;
+            if (known == null) {
+                known = this.workOut();
+                this.options = known;
+            }
+            return known;
+        }
+
+        private List<GenericStack> workOut() {
+            final AEKey encoded = ArcanePatternDetails.this.inputs[this.slot].what();
+            final Ingredient[] ingredients = ArcanePatternDetails.this.ingredients;
+            final Ingredient ingredient = ingredients == null ? null : ingredients[this.slot];
+            final ItemStack[] accepted = ingredient == null ? new ItemStack[0] : ingredient.getMatchingStacks();
+            final List<GenericStack> found = new ArrayList<>(accepted.length + 1);
+            // The encoded item first, so that what the player chose is what the network reaches for.
+            found.add(new GenericStack(encoded, 1));
+            for (final ItemStack stack : accepted) {
+                final AEItemKey key = AEItemKey.of(stack);
+                if (key != null && !key.equals(encoded)
+                        && ArcanePatternDetails.this.makesTheSame(this.slot, stack, this.world)) {
+                    found.add(new GenericStack(key, 1));
+                }
+            }
+            return found;
         }
 
         @Override
