@@ -10,7 +10,7 @@ first appeared. The original mod's history is in
   AE2 or AE2 Unofficial Extended Life.
 - Back up the world before installing or updating the mod.
 
-## Unreleased
+## 1.0.4 - 2026-12-24
 
 - **An arcane craft in a terminal is always paid for.** With a crystal in the grid that the recipe also costs, and
   only just enough of it in the network, the result came free and the ingredients multiplied. The vis and the
