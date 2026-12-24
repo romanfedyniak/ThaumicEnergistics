@@ -51,6 +51,9 @@ public final class InterfaceEssentia implements IEssentiaTransport {
     private final IActionSource source;
     @Nullable
     private AppEngInternalAEInventory config;
+    /** One essentia that neither the network nor the tube it came from took; nothing more is pulled until it goes in. */
+    @Nullable
+    private Aspect owed;
 
     public InterfaceEssentia(final GenericInternalInventory inventory, final Supplier<IStorageService> network,
             final IActionSource source) {
@@ -174,13 +177,20 @@ public final class InterfaceEssentia implements IEssentiaTransport {
         if (aspect == null || storage == null) {
             return;
         }
+        if (this.owed != null) {
+            if (storage.getInventory().insert(EssentiaKey.of(this.owed), 1, Actionable.MODULATE, this.source) < 1) {
+                return;
+            }
+            this.owed = null;
+        }
         final AEKey key = EssentiaKey.of(aspect);
-        if (storage.getInventory().insert(key, 1, Actionable.SIMULATE, this.source) < 1) {
+        if (storage.getInventory().insert(key, 1, Actionable.SIMULATE, this.source) < 1
+                || tube.takeEssentia(aspect, 1, tubeFace) < 1) {
             return;
         }
-        final int taken = tube.takeEssentia(aspect, 1, tubeFace);
-        if (taken > 0) {
-            storage.getInventory().insert(key, taken, Actionable.MODULATE, this.source);
+        if (storage.getInventory().insert(key, 1, Actionable.MODULATE, this.source) < 1
+                && tube.addEssentia(aspect, 1, tubeFace) < 1) {
+            this.owed = aspect;
         }
     }
 

@@ -19,8 +19,13 @@ import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.aspects.IAspectContainer;
 import thaumcraft.api.crafting.CrucibleRecipe;
 import thaumcraft.common.tiles.crafting.TileCrucible;
+import thaumcraft.common.tiles.crafting.TileInfusionMatrix;
 import thaumcraft.common.tiles.crafting.TileThaumatorium;
 import thaumcraft.common.tiles.crafting.TileThaumatoriumTop;
+import thaumcraft.common.tiles.devices.TileMirrorEssentia;
+import thaumcraft.common.tiles.devices.TilePotionSprayer;
+import thaumcraft.common.tiles.devices.TileRechargePedestal;
+import thaumcraft.common.tiles.essentia.TileAlembic;
 import thaumcraft.common.tiles.essentia.TileCentrifuge;
 import thaumcraft.common.tiles.essentia.TileJarFillable;
 import thaumcraft.common.tiles.essentia.TileJarFillableVoid;
@@ -55,24 +60,48 @@ final class AspectContainers {
     }
 
     /**
-     * The crucible answers every insert as taken and keeps none of it; the centrifuge takes one aspect as the
-     * one it is splitting out. Neither is storage.
+     * The tile that answers for {@code given} now: a transvector interface may be bound to another one at any time.
+     * Null for one bound to no container or to an infusion provider, which is no container behind it either.
      */
-    static boolean acceptsInserts(final IAspectContainer container) {
-        return !(container instanceof TileCrucible) && !(container instanceof TileCentrifuge);
+    @Nullable
+    private static IAspectContainer resolve(final IAspectContainer given) {
+        if (!(given instanceof TileEntity tile)) {
+            return given;
+        }
+        final TileEntity target = Transvectors.behind(tile);
+        return target instanceof IAspectContainer container && !(target instanceof TileInfusionProvider) ? container
+                : null;
     }
 
-    static AspectList contents(final IAspectContainer container) {
-        final AspectList aspects = container.getAspects();
+    /**
+     * The crucible, the runic matrix and the recharge pedestal answer every insert as taken and keep none of it; the
+     * centrifuge takes one aspect as the one it is splitting out. None of them is storage.
+     */
+    private static boolean acceptsInserts(final IAspectContainer container) {
+        return !(container instanceof TileCrucible) && !(container instanceof TileInfusionMatrix)
+                && !(container instanceof TileRechargePedestal) && !(container instanceof TileCentrifuge);
+    }
+
+    /** An unlinked mirror says it accepts anything, or fails when its other dimension is not there. */
+    private static boolean accepts(final IAspectContainer container, final Aspect aspect) {
+        return acceptsInserts(container) && (!(container instanceof TileMirrorEssentia mirror) || mirror.isLinkValid())
+                && container.doesContainerAccept(aspect);
+    }
+
+    static AspectList contents(final IAspectContainer given) {
+        final IAspectContainer container = resolve(given);
+        final AspectList aspects = container == null ? null : container.getAspects();
         return aspects == null ? new AspectList() : aspects;
     }
 
     /**
      * How much an insert would take, worked out from what the container is instead of trying it. A container
-     * this does not know is taken at its word that it accepts the aspect.
+     * this does not know is taken at its word that it accepts the aspect, so the caller has to be ready for some of
+     * it to come back.
      */
-    static int simulateInsert(final IAspectContainer container, final Aspect aspect, final int amount) {
-        if (amount <= 0 || !acceptsInserts(container) || !container.doesContainerAccept(aspect)) {
+    static int simulateInsert(final IAspectContainer given, final Aspect aspect, final int amount) {
+        final IAspectContainer container = resolve(given);
+        if (amount <= 0 || container == null || !accepts(container, aspect)) {
             return 0;
         }
         if (container instanceof TileJarFillable jar) {
@@ -80,6 +109,15 @@ final class AspectContainers {
                 return 0;
             }
             return jar instanceof TileJarFillableVoid ? amount : Math.min(amount, JAR_CAPACITY - jar.amount);
+        }
+        if (container instanceof TileAlembic alembic) {
+            return alembic.aspectFilter != null && alembic.aspectFilter != aspect
+                    || alembic.amount > 0 && alembic.aspect != aspect ? 0
+                            : Math.max(0, Math.min(amount, alembic.maxAmount - alembic.amount));
+        }
+        if (container instanceof TilePotionSprayer sprayer) {
+            return Math.max(0, Math.min(amount,
+                    sprayer.recipe.getAmount(aspect) - sprayer.recipeProgress.getAmount(aspect)));
         }
         if (container instanceof TileTubeBuffer) {
             return Math.max(0, Math.min(amount, TUBE_BUFFER_CAPACITY - contents(container).visSize()));
@@ -91,10 +129,20 @@ final class AspectContainers {
     }
 
     /**
+     * {@link #simulateInsert} for a network, which counts on every essentia it is promised. A mirror only says that
+     * something around its other end takes the aspect, not how much.
+     */
+    static int promiseInsert(final IAspectContainer given, final Aspect aspect, final int amount) {
+        final int room = simulateInsert(given, aspect, amount);
+        return resolve(given) instanceof TileMirrorEssentia ? Math.min(room, 1) : room;
+    }
+
+    /**
      * Some containers take one essentia per call and refuse more, so a refused batch is retried one at a time.
      */
-    static int insert(final IAspectContainer container, final Aspect aspect, final int amount) {
-        if (amount <= 0 || !acceptsInserts(container) || !container.doesContainerAccept(aspect)) {
+    static int insert(final IAspectContainer given, final Aspect aspect, final int amount) {
+        final IAspectContainer container = resolve(given);
+        if (amount <= 0 || container == null || !accepts(container, aspect)) {
             return 0;
         }
         if (isThaumatorium(container) && thaumatoriumRoom(container, aspect) <= 0) {
@@ -140,15 +188,19 @@ final class AspectContainers {
         }
     }
 
-    static int simulateExtract(final IAspectContainer container, final Aspect aspect, final int amount) {
-        return Math.max(0, Math.min(amount, container.containerContains(aspect)));
+    static int simulateExtract(final IAspectContainer given, final Aspect aspect, final int amount) {
+        final IAspectContainer container = resolve(given);
+        // The sprayer counts what its potion has had so far and never gives any of it back.
+        return container == null || container instanceof TilePotionSprayer ? 0
+                : Math.max(0, Math.min(amount, container.containerContains(aspect)));
     }
 
     /**
      * A take is all or nothing, so only what the container holds is asked for.
      */
-    static int extract(final IAspectContainer container, final Aspect aspect, final int amount) {
-        final int available = simulateExtract(container, aspect, amount);
+    static int extract(final IAspectContainer given, final Aspect aspect, final int amount) {
+        final IAspectContainer container = resolve(given);
+        final int available = container == null ? 0 : simulateExtract(container, aspect, amount);
         if (available <= 0) {
             return 0;
         }

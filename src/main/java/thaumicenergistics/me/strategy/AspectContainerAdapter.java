@@ -35,14 +35,17 @@ import thaumicenergistics.me.EssentiaKey;
 public class AspectContainerAdapter implements MEStorage, ITickingMonitor, IStorageChangeSource {
 
     private final IAspectContainer container;
+    private final boolean extractableOnly;
     @Nullable
     private final Runnable changeListener;
 
     private KeyCounter currentlyCached = new KeyCounter();
     private final StorageChangeListeners listeners = new StorageChangeListeners();
 
-    AspectContainerAdapter(final IAspectContainer container, @Nullable final Runnable changeListener) {
+    AspectContainerAdapter(final IAspectContainer container, final boolean extractableOnly,
+            @Nullable final Runnable changeListener) {
         this.container = container;
+        this.extractableOnly = extractableOnly;
         this.changeListener = changeListener;
         this.updateCache();
     }
@@ -65,7 +68,7 @@ public class AspectContainerAdapter implements MEStorage, ITickingMonitor, IStor
 
         final int toInsert = (int) Math.min(amount, Integer.MAX_VALUE);
         if (mode == Actionable.SIMULATE) {
-            return AspectContainers.simulateInsert(this.container, essentia.getAspect(), toInsert);
+            return AspectContainers.promiseInsert(this.container, essentia.getAspect(), toInsert);
         }
 
         final int added = AspectContainers.insert(this.container, essentia.getAspect(), toInsert);
@@ -119,7 +122,11 @@ public class AspectContainerAdapter implements MEStorage, ITickingMonitor, IStor
         final KeyCounter fresh = new KeyCounter();
         final AspectList contents = AspectContainers.contents(this.container);
         for (final Aspect aspect : contents.getAspects()) {
-            final int amount = aspect == null ? 0 : contents.getAmount(aspect);
+            final int held = aspect == null ? 0 : contents.getAmount(aspect);
+            // Some show what they hold and give none of it: a crucible, a runic matrix, a funnel.
+            final int amount = this.extractableOnly && held > 0
+                    ? AspectContainers.simulateExtract(this.container, aspect, held)
+                    : held;
             if (amount > 0) {
                 fresh.add(EssentiaKey.of(aspect), amount);
             }
@@ -161,7 +168,8 @@ public class AspectContainerAdapter implements MEStorage, ITickingMonitor, IStor
         @Override
         public MEStorage createWrapper(final boolean extractableOnly, final Runnable injectOrExtractCallback) {
             final IAspectContainer container = AspectContainers.get(this.world, this.fromPos);
-            return container == null ? null : new AspectContainerAdapter(container, injectOrExtractCallback);
+            return container == null ? null : new AspectContainerAdapter(container, extractableOnly,
+                    injectOrExtractCallback);
         }
     }
 }
