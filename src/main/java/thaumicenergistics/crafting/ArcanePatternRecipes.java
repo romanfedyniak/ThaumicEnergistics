@@ -38,7 +38,14 @@ public final class ArcanePatternRecipes {
         if (key == null) {
             return lookup.get();
         }
-        return KNOWN.computeIfAbsent(key, k -> Optional.ofNullable(lookup.get())).orElse(null);
+        final Optional<IArcaneRecipe> known = KNOWN.get(key);
+        if (known != null) {
+            return known.orElse(null);
+        }
+        // Not computeIfAbsent: that would run other mods' recipes under a lock of the map's.
+        final IArcaneRecipe found = lookup.get();
+        KNOWN.put(key, Optional.ofNullable(found));
+        return found;
     }
 
     @SubscribeEvent
