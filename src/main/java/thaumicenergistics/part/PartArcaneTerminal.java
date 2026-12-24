@@ -12,6 +12,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.items.IItemHandler;
 
+import appeng.api.config.SecurityPermissions;
 import appeng.api.implementations.IUpgradeableHost;
 import appeng.api.parts.IPartModel;
 import appeng.api.upgrades.CardTrait;
@@ -76,9 +77,10 @@ public class PartArcaneTerminal extends AbstractPartTerminal implements IUpgrade
         this.upgrades.writeToNBT(data, "upgrades");
     }
 
+    /** The plain list for a player who may not craft here, as AE2's crafting terminal gives them. */
     @Override
     public GuiBridge getGui(final EntityPlayer player) {
-        return this.getGuiBridge();
+        return ThEGuis.allows(this, SecurityPermissions.CRAFT, player) ? this.getGuiBridge() : GuiBridge.GUI_ME;
     }
 
     @Override

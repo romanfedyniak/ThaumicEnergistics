@@ -20,7 +20,12 @@ import net.minecraftforge.fml.common.network.IGuiHandler;
 import baubles.api.BaublesApi;
 
 import appeng.api.AEApi;
+import appeng.api.config.SecurityPermissions;
 import appeng.api.features.IWirelessTermHandler;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.parts.IPart;
 import appeng.api.parts.IPartHost;
 import appeng.api.util.AEPartLocation;
@@ -100,6 +105,21 @@ public final class ThEGuis implements IGuiHandler {
         wirelessArcaneTerminal = GuiWrapper.INSTANCE.wrap(() -> wirelessId);
     }
 
+    /**
+     * Whether the player may open a screen on {@code host} that needs {@code permission} of its network. AE2 asks
+     * this of its own screens only, and leaves one opened through a wrapper to the mod it belongs to.
+     */
+    public static boolean allows(final IActionHost host, final SecurityPermissions permission,
+            final EntityPlayer player) {
+        final IGridNode node = host.getActionableNode();
+        final IGrid grid = node == null ? null : node.getGrid();
+        if (grid == null) {
+            return false;
+        }
+        final ISecurityGrid security = grid.getCache(ISecurityGrid.class);
+        return security.hasPermission(player, permission);
+    }
+
     @Nullable
     private static WirelessTerminalGuiObject carriedTerminal(final EntityPlayer player, final int slot,
             final boolean bauble) {
@@ -154,17 +174,18 @@ public final class ThEGuis implements IGuiHandler {
             final int y, final int z) {
         if (id == ARCANE_ASSEMBLER) {
             return world.getTileEntity(new BlockPos(x, y, z)) instanceof TileArcaneAssembler assembler
-                    ? new ContainerArcaneAssembler(player.inventory, assembler)
-                    : null;
+                    && allows(assembler, SecurityPermissions.BUILD, player)
+                            ? new ContainerArcaneAssembler(player.inventory, assembler)
+                            : null;
         }
         if (id == WIRELESS_ARCANE_TERMINAL) {
             final WirelessTerminalGuiObject carried = carriedTerminal(player, x, y == 1);
-            return carried == null ? null
+            return carried == null || !allows(carried, SecurityPermissions.CRAFT, player) ? null
                     : withContext(new ContainerWirelessArcaneTerminal(player.inventory, carried), world, x, y, z,
                             AEPartLocation.INTERNAL);
         }
         final PartArcaneTerminal terminal = arcaneTerminalAt(id, world, x, y, z);
-        return terminal == null ? null
+        return terminal == null || !allows(terminal, SecurityPermissions.CRAFT, player) ? null
                 : withContext(new ContainerArcaneTerminal(player.inventory, terminal), world, x, y, z,
                         terminal.getSide());
     }
