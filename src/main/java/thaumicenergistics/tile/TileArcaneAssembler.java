@@ -249,6 +249,21 @@ public class TileArcaneAssembler extends AENetworkTile implements ICraftingMachi
         }
     }
 
+    /**
+     * A tile is read from disk before it knows its world, and a pattern read without one knows neither its recipe
+     * nor which squares the network filled itself.
+     */
+    @Override
+    public void onReady() {
+        if (this.plan != null) {
+            final ArcanePatternDetails known = readPlan(this.plan.getPattern());
+            if (known != null) {
+                this.plan = known;
+            }
+        }
+        super.onReady();
+    }
+
     @Nonnull
     @Override
     public TickingRequest getTickingRequest(@Nonnull final IGridNode node) {
@@ -378,7 +393,8 @@ public class TileArcaneAssembler extends AENetworkTile implements ICraftingMachi
     /** Into the network behind the interface if it offers that, else into its slots. */
     private void sendBack() {
         final EnumFacing side = this.returnSide;
-        final TileEntity target = side == null ? null : this.world.getTileEntity(this.pos.offset(side));
+        final TileEntity target = side == null || !this.world.isBlockLoaded(this.pos.offset(side)) ? null
+                : this.world.getTileEntity(this.pos.offset(side));
         if (target == null) {
             return;
         }
