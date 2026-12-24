@@ -147,6 +147,8 @@ public class CommonProxy {
         for (final Item cell : ThEItems.PORTABLE_CELLS.values()) {
             final ItemStack stack = new ItemStack(cell);
             upgrades.addTraitSupport(CardTraits.ENERGY, stack, 2);
+            upgrades.addTraitSupport(CardTraits.INVERTER, stack, 1);
+            upgrades.addTraitSupport(CardTraits.EQUAL_DISTRIBUTION, stack, 1);
             upgrades.addTraitSupport(CardTraits.VOID, stack, 1);
             AEApi.instance().registries().charger().addChargeRate(cell, 800d);
         }
