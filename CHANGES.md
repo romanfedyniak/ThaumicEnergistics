@@ -10,6 +10,35 @@ first appeared. The original mod's history is in
   AE2 or AE2 Unofficial Extended Life.
 - Back up the world before installing or updating the mod.
 
+## Unreleased
+
+- **An arcane craft in a terminal is always paid for.** With a crystal in the grid that the recipe also costs, and
+  only just enough of it in the network, the result came free and the ingredients multiplied. The vis and the
+  crystals are now taken in full before the craft draws its ingredients, and a craft that cannot be paid does not
+  happen. A network without the power to hand the crystals over shows them as missing; it used to let the craft
+  through and take only some of them.
+- **Pressing "+" in HEI no longer takes the open wireless terminal into its own arcane grid**, which lost the
+  terminal and everything in the grid. An arcane terminal takes ingredients from the main inventory only, not from
+  worn armour or the off hand.
+- An interface no longer destroys essentia it draws from a tube when the network has no room after all: it goes
+  back into the tube, or waits in the interface. What an alembic, an essentia mirror or a potion sprayer would take
+  is worked out rather than believed, and essentia is no longer put into a runic matrix or a recharge pedestal,
+  which destroyed it.
+- An interface beside an essentia tube no longer keeps loading its own chunk, or the one across the border.
+- A Thaumic Tinkerer transvector interface counts as the block it is bound to: one on an Infusion Provider no longer
+  shows the network its own essentia again, and one on a crucible no longer destroys what is stored through it.
+- A storage bus set to extractable contents lists only essentia that can be taken out, so a crucible's or a
+  funnel's no longer shows.
+- The arcane terminal, wireless too, asks for the crafting permission and the Arcane Assembler for the building
+  one, as AE2's own screens do. A player who may not craft gets the plain item list in the arcane terminal.
+- A substituting arcane pattern takes only substitutes that make the same result. A job could hang on a recipe that
+  writes an ingredient into what it makes, such as Thaumic Augmentation's elemental augment.
+- An Arcane Assembler no longer loads the chunk of the interface it returns to, and after a reload it still knows
+  which containers of a craft the network filled itself.
+- Portable essentia cells take the inverter and equal distribution cards, as portable fluid cells do.
+- Arcane patterns decoded on two threads at once can no longer lock each other up.
+- Requires AE2UD 1.6.24 or newer.
+
 ## 1.0.3 - 2026-11-05
 
 - Arcane patterns of one recipe are one pattern whoever encoded them, so a job spreads over every arcane
