@@ -242,7 +242,12 @@ public final class ArcanePatternDetails implements ICraftingPatternDetails {
         final ItemStack one = stack.copy();
         one.setCount(1);
         squares.setInventorySlotContents(slotIndex / WIDTH * 3 + slotIndex % WIDTH - 1, one);
-        return !this.outputOf(squares, world).isEmpty();
+        try {
+            return !this.outputOf(squares, world).isEmpty();
+        } catch (final RuntimeException e) {
+            // An ingredient may accept what its recipe cannot read, such as a crystal of no aspect.
+            return false;
+        }
     }
 
     @Override
