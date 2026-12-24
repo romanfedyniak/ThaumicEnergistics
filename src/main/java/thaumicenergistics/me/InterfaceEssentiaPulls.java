@@ -51,10 +51,15 @@ public final class InterfaceEssentiaPulls {
             return;
         }
         for (final TileEntity tile : new ArrayList<>(WATCHED)) {
-            if (tile.isInvalid() || !tile.hasWorld() || !this.pullAround(tile)) {
+            if (tile.isInvalid() || !tile.hasWorld() || !isInWorld(tile) || !this.pullAround(tile)) {
                 WATCHED.remove(tile);
             }
         }
+    }
+
+    /** The tiles of an unloaded chunk are not invalidated, and asking the world about one would load it again. */
+    private static boolean isInWorld(final TileEntity tile) {
+        return tile.getWorld().isBlockLoaded(tile.getPos()) && tile.getWorld().getTileEntity(tile.getPos()) == tile;
     }
 
     /**
@@ -64,7 +69,7 @@ public final class InterfaceEssentiaPulls {
         boolean tubes = false;
         for (final EnumFacing face : EnumFacing.values()) {
             final InterfaceEssentia on = InterfaceEssentia.of(tile, face);
-            if (on == null) {
+            if (on == null || !tile.getWorld().isBlockLoaded(tile.getPos().offset(face))) {
                 continue;
             }
             final TileEntity neighbour = ThaumcraftApiHelper.getConnectableTile(tile.getWorld(), tile.getPos(), face);
