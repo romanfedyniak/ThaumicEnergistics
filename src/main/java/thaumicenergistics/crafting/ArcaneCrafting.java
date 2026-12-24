@@ -21,6 +21,7 @@ import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.crafting.IArcaneRecipe;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
@@ -139,9 +140,16 @@ public final class ArcaneCrafting {
         final long[] stored = this.stored();
         final AspectList crystals = recipe.getCrystals();
         if (crystals != null) {
+            int total = 0;
             for (int index = 0; index < ArcaneGrid.PRIMALS.length; index++) {
                 needed[index] = crystals.getAmount(ArcaneGrid.PRIMALS[index]);
-                missing[index] = needed[index] > stored[index];
+                total += needed[index];
+            }
+            // Crystals the network has no power to hand over are as good as not there.
+            double power = this.powerFor(total);
+            for (int index = 0; index < ArcaneGrid.PRIMALS.length; index++) {
+                missing[index] = needed[index] > stored[index] || needed[index] > 0 && needed[index] > power;
+                power -= needed[index];
             }
         }
         this.costs = new ArcaneCosts(ArcaneVis.cost(recipe, this.host.getPlayer()), this.visAvailable(), needed,
@@ -166,26 +174,62 @@ public final class ArcaneCrafting {
         return stored;
     }
 
+    /** What the network's power is good for of {@code crystals} taken out of it, at 1 AE each. */
+    private double powerFor(final int crystals) {
+        final IEnergySource energy = this.host.getEnergy();
+        return crystals <= 0 || energy == null ? 0
+                : energy.extractAEPower(crystals, Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.0001;
+    }
+
     private static AEItemKey crystal(final Aspect aspect) {
         return AEItemKey.of(ThaumcraftApiHelper.makeCrystal(aspect));
     }
 
-    /** Takes what the arcane recipe on {@code grid} costs, as the result is handed over. */
-    public void payFor(final InventoryCrafting grid, final World world) {
-        if (!(this.findRecipe(grid, world, ArcaneCosts.NONE) instanceof ArcaneTerminalRecipe recipe)) {
-            return;
+    /**
+     * Takes what one craft of {@code recipe} costs, all of it or nothing. Called before the craft draws its
+     * ingredients: the network may hold only as many crystals as the recipe costs, and one of them may be an
+     * ingredient too.
+     *
+     * @return whether it was paid.
+     */
+    public boolean pay(final IArcaneRecipe recipe) {
+        final ArcaneCosts due = this.work(recipe);
+        if (!due.canPay()) {
+            return false;
         }
-        final IArcaneRecipe paid = recipe.getArcane();
-        ArcaneVis.drain(this.host.getWorld(), this.host.getPos(), ArcaneVis.cost(paid, this.host.getPlayer()),
-                this.host.isCharging());
-        final AspectList crystals = paid.getCrystals();
         final MEStorage network = this.host.getNetwork();
-        if (crystals == null || network == null) {
-            return;
+        final int[] taken = new int[ArcaneGrid.PRIMALS.length];
+        for (int index = 0; index < taken.length; index++) {
+            final int needed = due.getCrystalsNeeded(index);
+            if (needed <= 0) {
+                continue;
+            }
+            taken[index] = (int) Platform.poweredExtraction(this.host.getEnergy(), network,
+                    crystal(ArcaneGrid.PRIMALS[index]), needed, this.host.getSource());
+            if (taken[index] < needed) {
+                this.giveBack(network, taken);
+                return false;
+            }
         }
-        for (final Aspect aspect : crystals.getAspects()) {
-            Platform.poweredExtraction(this.host.getEnergy(), network, crystal(aspect), crystals.getAmount(aspect),
-                    this.host.getSource());
+        ArcaneVis.drain(this.host.getWorld(), this.host.getPos(), due.getVisCost(), this.host.isCharging());
+        return true;
+    }
+
+    private void giveBack(final MEStorage network, final int[] taken) {
+        final EntityPlayer player = this.host.getPlayer();
+        for (int index = 0; index < taken.length; index++) {
+            if (taken[index] <= 0) {
+                continue;
+            }
+            final AEItemKey crystal = crystal(ArcaneGrid.PRIMALS[index]);
+            final long left = taken[index]
+                    - network.insert(crystal, taken[index], Actionable.MODULATE, this.host.getSource());
+            if (left > 0) {
+                final ItemStack rest = crystal.toStack((int) left);
+                if (!player.inventory.addItemStackToInventory(rest)) {
+                    player.dropItem(rest, false);
+                }
+            }
         }
     }
 }
