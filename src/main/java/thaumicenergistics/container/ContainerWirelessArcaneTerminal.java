@@ -17,7 +17,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.PlayerInvWrapper;
 
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.IActionSource;
@@ -219,7 +218,7 @@ public class ContainerWirelessArcaneTerminal extends ContainerMEPortableTerminal
     @Override
     public IItemHandler getInventoryByName(final String name) {
         if (name.equals("player")) {
-            return new PlayerInvWrapper(this.getInventoryPlayer());
+            return this.getPlayerIngredientInventory();
         } else if (name.equals("crafting")) {
             return this.craftingGrid;
         }

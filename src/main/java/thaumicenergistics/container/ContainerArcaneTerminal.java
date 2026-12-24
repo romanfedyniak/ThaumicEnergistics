@@ -16,7 +16,6 @@ import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.PlayerInvWrapper;
 
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.IActionSource;
@@ -194,7 +193,7 @@ public class ContainerArcaneTerminal extends ContainerMEMonitorable implements I
     @Override
     public IItemHandler getInventoryByName(final String name) {
         if (name.equals("player")) {
-            return new PlayerInvWrapper(this.getInventoryPlayer());
+            return this.getPlayerIngredientInventory();
         }
         return this.part.getInventoryByName(name);
     }
